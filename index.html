@@ -1,0 +1,75 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Secure UI → APIM → Private App Service</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+</head>
+<body>
+  <h1>Weather</h1>
+
+  <button id="login">Sign in</button>
+  <button id="callApi">Call API</button>
+  <pre id="out"></pre>
+
+  <!-- MSAL -->
+  <script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+  <script>
+    // === MSAL config ===
+    const msalConfig = {
+      auth: {
+        clientId: "<SPA_APP_CLIENT_ID>",
+        authority: "https://login.microsoftonline.com/<TENANT_ID>",
+        redirectUri: "https://<YOUR-UI-CUSTOM-DOMAIN>/"
+      },
+      cache: { cacheLocation: "sessionStorage" }
+    };
+
+    const apiConfig = {
+      scope: "api://<API_APP_CLIENT_ID>/.default", // or a named scope like "api://.../access_as_user"
+      apimEndpoint: "https://<YOUR-APIM-GATEWAY-DOMAIN>/<api-path>" // e.g. https://apim-contoso.azure-api.net/backend
+    };
+
+    const msalInstance = new msal.PublicClientApplication(msalConfig);
+    let account = null;
+
+    async function signIn() {
+      const result = await msalInstance.loginPopup({
+        scopes: [apiConfig.scope]
+      });
+      account = result.account;
+      document.getElementById('out').textContent = "Signed in as: " + account.username;
+    }
+
+    async function getToken() {
+      const request = {
+        account,
+        scopes: [apiConfig.scope]
+      };
+      try {
+        const result = await msalInstance.acquireTokenSilent(request);
+        return result.accessToken;
+      } catch {
+        const result = await msalInstance.acquireTokenPopup(request);
+        return result.accessToken;
+      }
+    }
+
+    async function callApi() {
+      const token = await getToken();
+      const r = await fetch(apiConfig.apimEndpoint + "/api/weatherforecast", {
+        method: "GET",
+        headers: {
+          "Authorization": "Bearer " + token,
+          "Accept": "application/json"
+        }
+      });
+      const body = await r.text();
+      document.getElementById('out').textContent = body;
+    }
+
+    document.getElementById('login').onclick = signIn;
+    document.getElementById('callApi').onclick = callApi;
+  </script>
+</body>
+</html>
